@@ -12,10 +12,11 @@ func main() {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 
-	teamStore = NewMemoryTeamStore()
+	teamStore = NewMemoryStore()
 
 	r.Post("/team/add", addTeamHandler)
 	r.Get("/team/get", getTeamHandler)
+	r.Post("/users/setIsActive", UserSetIsActiveHandler)
 
 	log.Println("listening on :8080")
 	if err := http.ListenAndServe(":8080", r); err != nil {

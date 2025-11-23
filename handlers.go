@@ -23,10 +23,14 @@ type TeamResponse struct {
     Team *Team `json:"team"`
 }
 
+type UserResponse struct {
+    User *User `json:"user"`
+}
+
 func addTeamHandler(w http.ResponseWriter, r *http.Request) {
     var team Team
     if err := json.NewDecoder(r.Body).Decode(&team); err != nil {
-        http.Error(w, "invalid json", http.StatusBadRequest)
+        writeError(w, ErrNotFound, "invalid json", http.StatusBadRequest)
         return
     }
 
@@ -57,4 +61,27 @@ func getTeamHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set("Content-Type", "application/json")
     w.WriteHeader(http.StatusOK)
     json.NewEncoder(w).Encode(TeamResponse{Team: team})
+}
+
+func UserSetIsActiveHandler(w http.ResponseWriter, r *http.Request) {
+    var userRequest SetUserIsActiveRequest
+    if err := json.NewDecoder(r.Body).Decode(&userRequest); err != nil {
+        writeError(w, ErrNotFound, "invalid json", http.StatusBadRequest)
+        return
+    }
+
+    user, err := teamStore.UserSetIsActive(&userRequest)
+    if err != nil {
+        writeError(w, ErrNotFound, "user not found", http.StatusNotFound)
+        return
+    }
+
+
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(http.StatusOK)
+    json.NewEncoder(w).Encode(UserResponse{User: user})
+}
+
+func CreatePullRequest(w http.ResponseWriter, r *http.Request) {
+    
 }

@@ -46,6 +46,11 @@ type PullRequestShort struct {
 	Status string `json:"status"`
 }
 
+type SetUserIsActiveRequest struct {
+    UserID string `json:"user_id"`
+    IsActive bool `json:"is_active"`
+}
+
 const (
 	ErrTeamExists = "TEAM_EXISTS"
 	ErrPRExists = "PR_EXISTS"

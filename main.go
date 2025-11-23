@@ -19,6 +19,7 @@ func main() {
 	r.Post("/users/setIsActive", UserSetIsActiveHandler)
 	r.Post("/pullRequest/create", CreatePullRequest)
 	r.Post("/pullRequest/merge", MergePullRequestHandler)
+	r.Post("/pullRequest/reassign", ReassignPullRequestHandler)
 
 	log.Println("listening on :8080")
 	if err := http.ListenAndServe(":8080", r); err != nil {

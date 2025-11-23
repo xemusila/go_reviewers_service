@@ -12,6 +12,7 @@ type Store interface {
 	UserSetIsActive(userRequest *SetUserIsActiveRequest) (*User, error)
     PullRequestCreate(pr *PullRequestShort) (*PullRequest, error)
     PullRequestMerge(prID string) (*PullRequest, error)
+    PullRequestReassign(pr_id string, old_user_id string) (*PullRequest, string, error)
 }
 
 var teamStore Store
@@ -19,6 +20,10 @@ var (
     ErrStorePRExists = errors.New("pull request exists")
     ErrStoreAuthorOrTeamNF = errors.New("author or team not found")
     ErrStorePRNotFound = errors.New("pull request not found")
+    ErrStorePRUserNotFound = errors.New("pull request or user not found")
+    ErrStorePRWasMerged = errors.New("cannot reassign on merged PR")
+    ErrStorePRReviewerNotAssigned = errors.New("reviewer is not assigned to this PR")
+    ErrStorePRNoCandidate = errors.New("no active replacement candidate in team")
 
     ErrStoreTeamExists = errors.New("team exists")
 	ErrStoreTeamNotFound = errors.New("team not found")
@@ -37,6 +42,25 @@ func NewMemoryStore() *MemoryStore {
 		users: make(map[string]*User),
         pullRequests: make(map[string]*PullRequest),
     }
+}
+
+func contains(slice []string, v string) bool {
+    for _, s := range slice {
+        if s == v {
+            return true
+        }
+    }
+    return false
+}
+
+func remove(slice []string, v string) []string {
+    res := slice[:0]
+    for _, s := range slice {
+        if s != v {
+            res = append(res, s)
+        }
+    }
+    return res
 }
 
 func (s *MemoryStore) CreateTeam(team *Team) error {
@@ -134,4 +158,47 @@ func (s *MemoryStore) PullRequestMerge(prID string) (*PullRequest, error) {
     }
 
     return pr, nil
+}
+
+func (s *MemoryStore) PullRequestReassign(pr_id string, old_user_id string) (*PullRequest, string, error) {
+    pr, ok1 := s.pullRequests[pr_id]
+    user, ok2 := s.users[old_user_id]
+    if !ok1 || !ok2 {
+        return nil, "", ErrStorePRUserNotFound
+    }
+
+    if pr.Status == PRStatusMerged {
+        return nil, "", ErrStorePRWasMerged
+    }
+
+    if !contains(pr.AssignedReviewers, old_user_id) {
+        return nil, "", ErrStorePRReviewerNotAssigned
+    }
+
+    team := s.teams[user.TeamName]
+    var new_reviewer_id string
+
+    for _, m := range team.Members {
+        if m.UserID == pr.AuthorID {
+            continue
+        }
+        if u, ok := s.users[m.UserID]; ok && !u.IsActive {
+            continue
+        }
+        if contains(pr.AssignedReviewers, m.UserID) {
+            continue
+        }
+
+        pr.AssignedReviewers = remove(pr.AssignedReviewers, old_user_id)
+        pr.AssignedReviewers = append(pr.AssignedReviewers, m.UserID)
+        new_reviewer_id = m.UserID
+        break
+    }
+
+    if new_reviewer_id == "" {
+        return nil, "", ErrStorePRNoCandidate
+    }
+
+    return pr, new_reviewer_id, nil
+
 }

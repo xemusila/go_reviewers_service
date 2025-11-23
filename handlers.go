@@ -36,6 +36,11 @@ type PullRequestMergeRequest struct {
     PullRequestID string `json:"pull_request_id"`
 }
 
+type PullRequestReassignRequest struct {
+    PullRequestID string `json:"pull_request_id"`
+    OldUserID string `json:"old_user_id"`
+}
+
 func addTeamHandler(w http.ResponseWriter, r *http.Request) {
     var team Team
     if err := json.NewDecoder(r.Body).Decode(&team); err != nil {
@@ -174,4 +179,44 @@ func MergePullRequestHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set("Content-Type", "application/json")
     w.WriteHeader(http.StatusOK)
     _ = json.NewEncoder(w).Encode(PullRequestResponse{PR: pr})
+}
+
+func ReassignPullRequestHandler(w http.ResponseWriter, r *http.Request) {
+    var req PullRequestReassignRequest
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        writeError(w, ErrBadRequest, "invalid json", http.StatusBadRequest)
+        return
+    }
+
+    if req.PullRequestID == "" || req.OldUserID == "" {
+        writeError(w, ErrBadRequest, "missing required fields", http.StatusBadRequest)
+        return
+    }
+
+    pr, new_reviewer_id, err := teamStore.PullRequestReassign(req.PullRequestID, req.OldUserID)
+    if err != nil {
+        switch {
+        case errors.Is(err, ErrStorePRUserNotFound):
+            writeError(w, ErrNotFound, "pull request or user not found", http.StatusNotFound)
+        case errors.Is(err, ErrStorePRWasMerged):
+            writeError(w, ErrPRMerged, "cannot reassign on merged PR", http.StatusConflict)
+        case errors.Is(err, ErrStorePRReviewerNotAssigned):
+            writeError(w, ErrNotAssigned, "reviewer is not assigned to this PR", http.StatusConflict)
+        case errors.Is(err, ErrStorePRNoCandidate):
+            writeError(w, ErrNoCandidate, "no active replacement candidate in team", http.StatusConflict)
+        default:
+            writeError(w, ErrInternal, "internal error", http.StatusInternalServerError)
+        }
+        return
+    }
+
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(http.StatusOK)
+    _ = json.NewEncoder(w).Encode(struct {
+        PR *PullRequest `json:"pr"`
+        ReplacedBy string `json:"replaced_by"`
+    }{
+        PR: pr,
+        ReplacedBy: new_reviewer_id,
+    })
 }

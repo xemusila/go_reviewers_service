@@ -5,7 +5,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"log"
 	"github.com/go-chi/chi/v5/middleware"
-	"fmt"
 )
 
 func main() {
@@ -13,7 +12,10 @@ func main() {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 
-	r.Get("/team/add", createTeamHandler)
+	teamStore = NewMemoryTeamStore()
+
+	r.Post("/team/add", addTeamHandler)
+	r.Get("/team/get", getTeamHandler)
 
 	log.Println("listening on :8080")
 	if err := http.ListenAndServe(":8080", r); err != nil {
@@ -21,6 +23,3 @@ func main() {
 	}
 }
 
-func createTeamHandler(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintf(w, "It works!")
-}

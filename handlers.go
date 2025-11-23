@@ -32,6 +32,10 @@ type PullRequestResponse struct {
     PR *PullRequest `json:"user"`
 }
 
+type PullRequestMergeRequest struct {
+    PullRequestID string `json:"pull_request_id"`
+}
+
 func addTeamHandler(w http.ResponseWriter, r *http.Request) {
     var team Team
     if err := json.NewDecoder(r.Body).Decode(&team); err != nil {
@@ -141,4 +145,33 @@ func CreatePullRequest(w http.ResponseWriter, r *http.Request) {
     w.Header().Set("Content-Type", "application/json")
     w.WriteHeader(http.StatusCreated)
     _ = json.NewEncoder(w).Encode(PullRequestResponse{PR: newPR})
+}
+
+func MergePullRequestHandler(w http.ResponseWriter, r *http.Request) {
+    var req PullRequestMergeRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        writeError(w, ErrBadRequest, "invalid json", http.StatusBadRequest)
+        return
+    }
+
+    if req.PullRequestID == "" {
+        writeError(w, ErrBadRequest, "pull_request_id is required", http.StatusBadRequest)
+        return
+    }
+
+    pr, err := teamStore.PullRequestMerge(req.PullRequestID)
+    if err != nil {
+        switch {
+        case errors.Is(err, ErrStorePRNotFound):
+            writeError(w, ErrNotFound, "pull request not found", http.StatusNotFound)
+        default:
+            writeError(w, ErrInternal, "internal error", http.StatusInternalServerError)
+        }
+        return
+    }
+    
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(http.StatusOK)
+    _ = json.NewEncoder(w).Encode(PullRequestResponse{PR: pr})
 }

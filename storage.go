@@ -11,12 +11,14 @@ type Store interface {
 	TeamGet(name string) (*Team, error)
 	UserSetIsActive(userRequest *SetUserIsActiveRequest) (*User, error)
     PullRequestCreate(pr *PullRequestShort) (*PullRequest, error)
+    PullRequestMerge(prID string) (*PullRequest, error)
 }
 
 var teamStore Store
 var (
     ErrStorePRExists = errors.New("pull request exists")
     ErrStoreAuthorOrTeamNF = errors.New("author or team not found")
+    ErrStorePRNotFound = errors.New("pull request not found")
 
     ErrStoreTeamExists = errors.New("team exists")
 	ErrStoreTeamNotFound = errors.New("team not found")
@@ -91,7 +93,7 @@ func (s *MemoryStore) PullRequestCreate(pr *PullRequestShort) (*PullRequest, err
         return nil, ErrStoreAuthorOrTeamNF
     }
 
-    created := time.Now()
+    created := time.Now().UTC()
     newPR := &PullRequest{
         PullRequestID: pr.PullRequestID,
         PullRequestName: pr.PullRequestName,
@@ -117,4 +119,19 @@ func (s *MemoryStore) PullRequestCreate(pr *PullRequestShort) (*PullRequest, err
 
     s.pullRequests[pr.PullRequestID] = newPR
     return newPR, nil
+}
+
+func (s *MemoryStore) PullRequestMerge(prID string) (*PullRequest, error) {
+    pr, ok := s.pullRequests[prID]
+    if !ok {
+        return nil, ErrStorePRNotFound
+    }
+
+    if pr.Status != PRStatusMerged {
+        merged := time.Now().UTC()
+        pr.Status = PRStatusMerged
+        pr.MergedAt = &merged
+    }
+
+    return pr, nil
 }

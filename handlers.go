@@ -3,6 +3,7 @@ package main
 import (
     "encoding/json"
     "net/http"
+    "errors"
 )
 
 func writeError(w http.ResponseWriter, code string, message string, status int) {
@@ -27,61 +28,117 @@ type UserResponse struct {
     User *User `json:"user"`
 }
 
+type PullRequestResponse struct {
+    PR *PullRequest `json:"user"`
+}
+
 func addTeamHandler(w http.ResponseWriter, r *http.Request) {
     var team Team
     if err := json.NewDecoder(r.Body).Decode(&team); err != nil {
-        writeError(w, ErrNotFound, "invalid json", http.StatusBadRequest)
+        writeError(w, ErrBadRequest, "invalid json", http.StatusBadRequest)
         return
     }
 
+    if team.TeamName == ""  || len(team.Members) == 0 {
+		writeError(w, ErrBadRequest, "missing required fields", http.StatusBadRequest)
+		return
+	}
+
     if err := teamStore.CreateTeam(&team); err != nil {
-        writeError(w, ErrTeamExists, "team_name already exists", http.StatusBadRequest)
-        return
+        switch {
+		case errors.Is(err, ErrStoreTeamExists):
+			writeError(w, ErrTeamExists, "team_name already exists", http.StatusConflict)
+		default:
+			writeError(w, ErrInternal, "internal error", http.StatusInternalServerError)
+		}
+		return
     }
 
     w.Header().Set("Content-Type", "application/json")
     w.WriteHeader(http.StatusCreated)
-    json.NewEncoder(w).Encode(TeamResponse{Team: &team})
+    _ = json.NewEncoder(w).Encode(TeamResponse{Team: &team})
 }
 
 func getTeamHandler(w http.ResponseWriter, r *http.Request) {
     name := r.URL.Query().Get("name")
     if name == "" {
-        writeError(w, ErrNotFound, "name is required", http.StatusBadRequest)
+        writeError(w, ErrBadRequest, "name is required", http.StatusBadRequest)
         return
     }
 
     team, err := teamStore.TeamGet(name)
 
     if err != nil {
-        http.Error(w, "internal error", http.StatusInternalServerError)
-        return
+        switch {
+		case errors.Is(err, ErrStoreTeamNotFound):
+			writeError(w, ErrNotFound, "team not found", http.StatusNotFound)
+		default:
+			writeError(w, ErrInternal, "internal error", http.StatusInternalServerError)
+		}
+		return
     }
 
     w.Header().Set("Content-Type", "application/json")
     w.WriteHeader(http.StatusOK)
-    json.NewEncoder(w).Encode(TeamResponse{Team: team})
+    _ = json.NewEncoder(w).Encode(TeamResponse{Team: team})
 }
 
 func UserSetIsActiveHandler(w http.ResponseWriter, r *http.Request) {
     var userRequest SetUserIsActiveRequest
     if err := json.NewDecoder(r.Body).Decode(&userRequest); err != nil {
-        writeError(w, ErrNotFound, "invalid json", http.StatusBadRequest)
+        writeError(w, ErrBadRequest, "invalid json", http.StatusBadRequest)
+        return
+    }
+
+    if userRequest.UserID == "" || (userRequest.IsActive != true && userRequest.IsActive != false) {
+        writeError(w, ErrBadRequest, "missing required fields", http.StatusBadRequest)
         return
     }
 
     user, err := teamStore.UserSetIsActive(&userRequest)
     if err != nil {
-        writeError(w, ErrNotFound, "user not found", http.StatusNotFound)
-        return
+        switch {
+		case errors.Is(err, ErrStoreUserNotFound):
+			writeError(w, ErrNotFound, "user not found", http.StatusNotFound)
+		default:
+			writeError(w, ErrInternal, "internal error", http.StatusInternalServerError)
+		}
+		return
     }
 
 
     w.Header().Set("Content-Type", "application/json")
     w.WriteHeader(http.StatusOK)
-    json.NewEncoder(w).Encode(UserResponse{User: user})
+    _ = json.NewEncoder(w).Encode(UserResponse{User: user})
 }
 
 func CreatePullRequest(w http.ResponseWriter, r *http.Request) {
-    
+    var pr PullRequestShort
+    if err := json.NewDecoder(r.Body).Decode(&pr); err != nil {
+        writeError(w, ErrBadRequest, "invalid json", http.StatusBadRequest)
+        return
+    }
+
+    if pr.PullRequestID == "" || pr.PullRequestName == "" || pr.AuthorID == "" {
+		writeError(w, ErrBadRequest, "missing required fields", http.StatusBadRequest)
+		return
+	}
+
+    newPR, err := teamStore.PullRequestCreate(&pr)
+    if err != nil {
+        switch {
+        case errors.Is(err, ErrStorePRExists):
+            writeError(w, ErrPRExists, "PR id already exists", http.StatusConflict)
+
+        case errors.Is(err, ErrStoreAuthorOrTeamNF):
+            writeError(w, ErrNotFound, "author or team not found", http.StatusNotFound)
+        default:
+			writeError(w, ErrInternal, "internal error", http.StatusInternalServerError)
+		}
+		return
+    }
+
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(http.StatusCreated)
+    _ = json.NewEncoder(w).Encode(PullRequestResponse{PR: newPR})
 }

@@ -61,4 +61,7 @@ const (
 
 	PRStatusOpen = "OPEN"
 	PRStatusMerged = "MERGED"
+
+	ErrBadRequest = "BAD_REQUEST"
+	ErrInternal = "INTERNAL_ERROR"
 )

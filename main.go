@@ -17,6 +17,7 @@ func main() {
 	r.Post("/team/add", addTeamHandler)
 	r.Get("/team/get", getTeamHandler)
 	r.Post("/users/setIsActive", UserSetIsActiveHandler)
+	r.Post("/pullRequest/create", CreatePullRequest)
 
 	log.Println("listening on :8080")
 	if err := http.ListenAndServe(":8080", r); err != nil {

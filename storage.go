@@ -13,6 +13,7 @@ type Store interface {
     PullRequestCreate(pr *PullRequestShort) (*PullRequest, error)
     PullRequestMerge(prID string) (*PullRequest, error)
     PullRequestReassign(pr_id string, old_user_id string) (*PullRequest, string, error)
+    GetReview(userID string) ([]*PullRequestShort, error)
 }
 
 var teamStore Store
@@ -201,4 +202,22 @@ func (s *MemoryStore) PullRequestReassign(pr_id string, old_user_id string) (*Pu
 
     return pr, new_reviewer_id, nil
 
+}
+
+func (s *MemoryStore) GetReview(userID string) ([]*PullRequestShort, error) {
+    var prs []*PullRequestShort
+
+    for _, pr := range s.pullRequests {
+        if contains(pr.AssignedReviewers, userID) {
+            pr_short := &PullRequestShort{ 
+                PullRequestID: pr.PullRequestID,
+                PullRequestName: pr.PullRequestName,
+                AuthorID: pr.AuthorID,
+                Status: pr.Status,
+            }
+            prs = append(prs, pr_short)
+        }
+    }
+    
+    return prs, nil
 }

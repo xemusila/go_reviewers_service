@@ -99,7 +99,7 @@ func UserSetIsActiveHandler(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    if userRequest.UserID == "" || (userRequest.IsActive != true && userRequest.IsActive != false) {
+    if userRequest.UserID == "" {
         writeError(w, ErrBadRequest, "missing required fields", http.StatusBadRequest)
         return
     }
@@ -218,5 +218,28 @@ func ReassignPullRequestHandler(w http.ResponseWriter, r *http.Request) {
     }{
         PR: pr,
         ReplacedBy: new_reviewer_id,
+    })
+}
+
+func GetReviewHandler(w http.ResponseWriter, r *http.Request) {
+    UserID := r.URL.Query().Get("user_id")
+    if UserID == "" {
+        writeError(w, ErrBadRequest, "user_id is required", http.StatusBadRequest)
+        return
+    }
+
+    prs, err := teamStore.GetReview(UserID)
+    if err != nil {
+        writeError(w, ErrInternal, "internal error", http.StatusInternalServerError)
+    }
+
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(http.StatusOK)
+    _ = json.NewEncoder(w).Encode(struct {
+        UserID string `json:"user_id"`
+        PullRequests []*PullRequestShort `json:"pull_requests"`
+    }{
+        UserID: UserID,
+        PullRequests: prs,
     })
 }

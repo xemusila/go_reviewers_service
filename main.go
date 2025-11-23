@@ -1,18 +1,25 @@
 package main
 
 import (
-	"net/http"
-	"github.com/go-chi/chi/v5"
+	"context"
 	"log"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
 
 func main() {
+	ctx := context.Background()
+
+	db := NewDB(ctx)
+	defer db.Close()
+
+	teamStore = NewPostgresStore(db)
+
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
-
-	teamStore = NewMemoryStore()
 
 	r.Post("/team/add", addTeamHandler)
 	r.Get("/team/get", getTeamHandler)
@@ -27,4 +34,3 @@ func main() {
 		log.Fatal(err)
 	}
 }
-
